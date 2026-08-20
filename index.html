@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>103 Ambulance — Online Control</title>
+<style>
+:root{--bg:#08111f;--p:#101d32;--p2:#162640;--t:#eef5ff;--m:#9eb0ca;--b:#28405f;--a:#2f8cff;--g:#25c978;--y:#ffbd4a;--r:#ff5d73}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--t)}button,input,select,textarea{font:inherit}
+.hidden{display:none!important}.top{height:68px;border-bottom:1px solid var(--b);display:flex;align-items:center;justify-content:space-between;padding:0 20px;background:#0b1728;position:sticky;top:0;z-index:10}
+.brand{font-size:20px;font-weight:800}.sub,.muted{color:var(--m);font-size:13px}.wrap{padding:18px;max-width:1500px;margin:auto}.metrics{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:16px}
+.metric,.panel{background:var(--p);border:1px solid var(--b);border-radius:16px}.metric{padding:16px}.metric b{display:block;font-size:28px;margin-top:7px}.panel{padding:16px}
+.grid{display:grid;grid-template-columns:1.5fr .5fr;gap:16px}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}.panel h2{margin:0 0 12px;font-size:17px}
+input,select,textarea{width:100%;background:#0b1728;color:var(--t);border:1px solid var(--b);border-radius:10px;padding:10px 11px}textarea{min-height:70px}
+label{display:block;margin-bottom:5px;color:var(--m);font-size:12px}.btn{border:0;border-radius:10px;padding:10px 12px;background:var(--a);color:white;font-weight:700;cursor:pointer}.btn.alt{background:var(--p2)}.btn.good{background:var(--g)}.btn.small{padding:7px 9px;font-size:12px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.between{justify-content:space-between}.badge{display:inline-block;padding:5px 8px;border-radius:99px;background:var(--p2);font-size:12px}
+.table{overflow:auto}table{width:100%;border-collapse:collapse}th,td{padding:11px 9px;border-bottom:1px solid var(--b);text-align:left;font-size:13px;vertical-align:top}th{color:var(--m)}
+.login{min-height:100vh;display:grid;place-items:center;padding:20px}.loginbox{width:min(430px,100%);background:var(--p);border:1px solid var(--b);border-radius:20px;padding:24px}.loginbox h1{margin:0 0 4px}.loginbox input{margin:6px 0}.err{color:var(--r);font-size:13px;min-height:18px}
+.call{padding:12px 0;border-bottom:1px solid var(--b)}.call:last-child{border-bottom:0}.brig{padding:10px 0;border-bottom:1px solid var(--b)}
+.tv .top{height:80px}.tv .wrap{max-width:none}.tv .metrics{grid-template-columns:repeat(6,1fr)}.tv .metric b{font-size:36px}.tv #controlSide,.tv #newCall,.tv .actioncol{display:none}.tv .grid{grid-template-columns:1fr}
+@media(max-width:1050px){.metrics{grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:1fr}}@media(max-width:620px){.metrics{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.wrap{padding:10px}.top{padding:0 12px}.brand{font-size:17px}th,td{font-size:12px;padding:8px 6px}}
+</style>
+</head>
+<body>
+<div id="login" class="login">
+ <div class="loginbox">
+  <h1>🚑 103 Ambulance</h1><div class="sub">Shoshilinch tibbiy yordam boshqaruv tizimi</div><br>
+  <label>Login</label><input id="u" value="dispatcher"><label>Parol</label><input id="p" type="password">
+  <div id="err" class="err"></div><button id="loginBtn" class="btn" style="width:100%">Kirish</button>
+  <div class="sub" style="margin-top:12px">TV uchun: <b>tv</b> loginidan foydalaning.</div>
+ </div>
+</div>
+<div id="app" class="hidden">
+ <div class="top"><div><div class="brand">🚑 103 — Shoshilinch tibbiy yordam</div><div id="who" class="sub"></div></div><div class="row"><span id="live" class="badge">● online</span><button id="tvBtn" class="btn alt small">TV rejim</button><button id="logout" class="btn alt small">Chiqish</button></div></div>
+ <div class="wrap">
+  <div class="metrics">
+   <div class="metric"><span class="muted">Bugungi vizovlar</span><b id="m1">0</b></div><div class="metric"><span class="muted">Faol</span><b id="m2">0</b></div>
+   <div class="metric"><span class="muted">Yo‘lda</span><b id="m3">0</b></div><div class="metric"><span class="muted">Bemor yonida</span><b id="m4">0</b></div>
+   <div class="metric"><span class="muted">DPMga ketmoqda</span><b id="m5">0</b></div><div class="metric"><span class="muted">Bo‘sh brigada</span><b id="m6">0</b></div>
+  </div>
+  <div class="grid">
+   <div class="panel"><div class="row between"><h2>Faol vizovlar</h2><button id="refresh" class="btn alt small">Yangilash</button></div><div id="calls"></div></div>
+   <div id="controlSide">
+    <div id="newCall" class="panel"><h2>Yangi vizov</h2><div class="grid2"><div><label>Bemor F.I.Sh.</label><input id="name"></div><div><label>Yosh</label><input id="age" type="number"></div></div>
+     <label>Telefon</label><input id="phone"><label>Manzil</label><input id="address"><label>Tuman</label><input id="district"><label>Shikoyat / sabab</label><textarea id="complaint"></textarea>
+     <div class="grid2"><div><label>Ustuvorlik</label><select id="priority"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></div><div style="display:flex;align-items:end"><button id="create" class="btn" style="width:100%">Vizov yaratish</button></div></div>
+    </div>
+    <div class="panel" style="margin-top:16px"><h2>Brigadalar</h2><div id="brigades"></div></div>
+   </div>
+  </div>
+ </div>
+</div>
+<script>
+var API='https://lvgouxyylequxfpvnmxg.supabase.co/functions/v1/ambulance-api';
+var token=localStorage.getItem("a103_token")||"", user=null, calls=[], brigades=[], facilities=[];
+var STATUS={NEW:"Yangi",ASSIGNED:"Biriktirildi",EN_ROUTE:"Yo‘lga chiqdi",ARRIVED:"Bemor yonida",PATIENT_ACCEPTED:"Bemor qabul qilindi",TO_FACILITY:"DPMga ketmoqda",HANDED_OVER:"DPMga topshirildi",COMPLETED:"Yakunlandi",CANCELLED:"Bekor qilindi"};
+function E(id){return document.getElementById(id)}function esc(v){return String(v==null?"":v).replace(/[&<>'"]/g,function(s){return {"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#39;","\"":"&quot;"}[s]})}
+async function api(path,opt){opt=opt||{};var h={"Content-Type":"application/json"};if(token)h.Authorization="Bearer "+token;var r=await fetch(API+path,Object.assign({},opt,{headers:h}));var x=await r.json().catch(function(){return {}});if(!r.ok)throw new Error(x.detail||"Server xatosi");return x}
+async function login(){try{E("err").textContent="";var x=await api("/auth/login",{method:"POST",body:JSON.stringify({username:E("u").value,password:E("p").value})});token=x.access_token;user=x.user;localStorage.setItem("a103_token",token);show();await load()}catch(e){E("err").textContent=e.message}}
+function show(){E("login").classList.add("hidden");E("app").classList.remove("hidden");E("who").textContent=user.full_name+" · "+user.role;if(user.role==="tv")document.body.classList.add("tv")}
+function out(){localStorage.removeItem("a103_token");location.reload()}
+async function boot(){if(!token)return;try{user=await api("/auth/me");show();await load()}catch(e){out()}}
+async function load(){try{
+ var jobs=[api("/brigades"),api("/facilities")];if(user.role==="tv"){var t=await api("/tv");brigades=t.brigades||[];setM(t.summary);renderTv(t.calls||[]);renderBrig();return}
+ jobs.push(api("/calls"));var z=await Promise.all(jobs);brigades=z[0];facilities=z[1];calls=z[2];var d=await api("/dashboard");setM(d);render();renderBrig()
+}catch(e){E("live").textContent="● "+e.message}}
+function setM(d){E("m1").textContent=d.total_today||0;E("m2").textContent=d.active||0;E("m3").textContent=d.en_route||0;E("m4").textContent=d.at_patient||0;E("m5").textContent=d.to_facility||0;E("m6").textContent=d.available_brigades||0}
+function renderTv(a){E("calls").innerHTML=table(a.map(function(c){return {call_no:c.call_no,district:c.district,preliminary_diagnosis:c.diagnosis,priority:c.priority,status:c.status,brigade:c.brigade_code?{code:c.brigade_code}:null,facility:c.facility_name?{short_name:c.facility_name}:null}}),false)}
+function table(a,act){if(!a.length)return '<div class="muted" style="padding:20px">Faol vizov yo‘q</div>';var s='<div class="table"><table><thead><tr><th>Vizov</th><th>Bemor/Tuman</th><th>Tashxis</th><th>Brigada</th><th>Holat</th><th>DPM</th>'+(act?'<th class="actioncol">Amal</th>':'')+'</tr></thead><tbody>';
+ a.forEach(function(c){s+='<tr><td><b>'+esc(c.call_no)+'</b><div class="muted">P'+c.priority+'</div></td><td>'+esc(document.body.classList.contains("tv")?(c.district||"—"):(c.patient_name||"—"))+'</td><td>'+esc(c.preliminary_diagnosis||c.complaint||"—")+'</td><td>'+(c.brigade?"🚑 "+esc(c.brigade.code):"—")+'</td><td><span class="badge">'+esc(STATUS[c.status]||c.status)+'</span></td><td>'+(c.facility?esc(c.facility.short_name||c.facility.name):"—")+'</td>'+(act?'<td class="actioncol">'+actions(c)+'</td>':'')+'</tr>'});return s+'</tbody></table></div>'}
+function actions(c){var s="";if((user.role==="dispatcher"||user.role==="super_admin")&&c.status==="NEW"){s+='<select id="b'+c.id+'" style="width:110px"><option value="">Brigada</option>'+brigades.filter(function(b){return b.status==="AVAILABLE"}).map(function(b){return '<option value="'+b.id+'">'+esc(b.code)+'</option>'}).join("")+'</select> <button class="btn small" onclick="assign('+c.id+')">Biriktir</button>'}
+ var nx={ASSIGNED:"EN_ROUTE",EN_ROUTE:"ARRIVED",ARRIVED:"PATIENT_ACCEPTED",TO_FACILITY:"HANDED_OVER",HANDED_OVER:"COMPLETED"}[c.status];if(nx)s+=' <button class="btn small" onclick="statusGo('+c.id+',\\''+nx+'\\')">'+esc(STATUS[nx])+'</button>';
+ if(c.status==="PATIENT_ACCEPTED")s+=' <select id="f'+c.id+'" style="width:130px"><option value="">DPM</option>'+facilities.map(function(f){return '<option value="'+f.id+'">'+esc(f.short_name||f.name)+'</option>'}).join("")+'</select> <button class="btn good small" onclick="toDpm('+c.id+')">DPMga</button>';return s||"—"}
+function render(){var a=calls.filter(function(c){return c.status!=="COMPLETED"&&c.status!=="CANCELLED"});E("calls").innerHTML=table(a,true)}
+function renderBrig(){E("brigades").innerHTML=brigades.map(function(b){return '<div class="brig row between"><span>🚑 '+esc(b.code)+' <span class="muted">'+esc(b.station_name||"")+'</span></span><span class="badge">'+esc(b.status)+'</span></div>'}).join("")}
+async function assign(id){var v=E("b"+id).value;if(!v)return;await api("/calls/"+id+"/assign",{method:"POST",body:JSON.stringify({brigade_id:+v})});await load()}
+async function statusGo(id,st){await api("/calls/"+id+"/status",{method:"POST",body:JSON.stringify({status:st})});await load()}
+async function toDpm(id){var v=E("f"+id).value;if(!v)return alert("DPM tanlang");await api("/calls/"+id+"/status",{method:"POST",body:JSON.stringify({status:"TO_FACILITY",facility_id:+v})});await load()}
+async function createCall(){try{await api("/calls",{method:"POST",body:JSON.stringify({patient_name:E("name").value,address:E("address").value,patient_age:E("age").value?+E("age").value:null,phone:E("phone").value||null,district:E("district").value||null,complaint:E("complaint").value||null,priority:+E("priority").value})});["name","address","age","phone","district","complaint"].forEach(function(x){E(x).value=""});await load()}catch(e){alert(e.message)}}
+E("loginBtn").onclick=login;E("p").onkeydown=function(e){if(e.key==="Enter")login()};E("logout").onclick=out;E("refresh").onclick=load;E("create").onclick=createCall;E("tvBtn").onclick=function(){document.body.classList.toggle("tv")};setInterval(load,5000);boot();
+</script>
+</body></html>
