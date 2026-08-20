@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#08111f">
+  <title>103 Emergency Control</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+</head>
+<body>
+<div id="loginView" class="login-wrap">
+  <div class="login-card">
+    <h1>103 Emergency Control</h1>
+    <p>Shoshilinch tibbiy yordam boshqaruv tizimi</p>
+    <div class="field"><label>Login</label><input id="loginUser" autocomplete="username" value="dispatcher"></div>
+    <div class="field"><label>Parol</label><input id="loginPass" type="password" autocomplete="current-password" value="Dispatch103!"></div>
+    <button id="loginBtn" class="btn" style="width:100%">Tizimga kirish</button>
+    <div id="loginError" class="error" style="margin-top:10px"></div>
+    <p style="margin-top:18px;font-size:12px">Demo loginlar README faylida. Productionda barcha standart parollarni almashtiring.</p>
+  </div>
+</div>
+
+<div id="appView" class="app hidden">
+  <aside id="sidebar" class="sidebar">
+    <div class="brand"><b>103 CONTROL</b><small>Emergency Management</small></div>
+    <nav class="nav" id="nav">
+      <button data-section="dashboard" class="active">▦ Dashboard</button>
+      <button data-section="calls">☎ Vizovlar</button>
+      <button data-section="newcall" data-roles="super_admin,dispatcher">＋ Yangi vizov</button>
+      <button data-section="map">⌖ GPS xarita</button>
+      <button data-section="dpm" data-roles="super_admin,dispatcher,facility_operator,management">🏥 DPM qabul</button>
+      <button data-section="analytics" data-roles="super_admin,dispatcher,management">▥ KPI / Analitika</button>
+      <button data-section="admin" data-roles="super_admin">⚙ Administrator</button>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="userbox">
+        <div id="userName"></div><div id="userRole" class="muted"></div>
+        <button id="logoutBtn" class="btn secondary small" style="margin-top:10px;width:100%">Chiqish</button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div style="display:flex;align-items:center;gap:10px"><button id="menuBtn" class="btn secondary small mobile-menu">☰</button><h2 id="pageTitle">Dashboard</h2></div>
+      <div style="display:flex;gap:10px;align-items:center"><span id="socketState" class="live">● real-time</span><a href="/tv.html" target="_blank" class="btn secondary small" style="text-decoration:none;color:white">TV</a></div>
+    </header>
+
+    <div class="content">
+      <section id="dashboard" class="section active">
+        <div class="metrics">
+          <div class="metric"><span>Bugungi vizovlar</span><b id="mTotal">0</b></div>
+          <div class="metric warn"><span>Faol</span><b id="mActive">0</b></div>
+          <div class="metric"><span>Yo‘lda</span><b id="mEnRoute">0</b></div>
+          <div class="metric"><span>Bemor yonida</span><b id="mAtPatient">0</b></div>
+          <div class="metric"><span>DPMga ketmoqda</span><b id="mToFacility">0</b></div>
+          <div class="metric good"><span>Bo‘sh brigada</span><b id="mAvailable">0</b></div>
+        </div>
+        <div class="grid2">
+          <div class="panel"><div class="panel-head"><h3>Faol vizovlar</h3><button class="btn secondary small" id="refreshBtn">Yangilash</button></div><div id="dashboardCalls"></div></div>
+          <div class="panel"><h3>Brigadalar</h3><div id="brigadeSummary" class="brigade-list"></div></div>
+        </div>
+      </section>
+
+      <section id="calls" class="section">
+        <div class="panel">
+          <div class="panel-head"><h3>Barcha ruxsat etilgan vizovlar</h3><div><select id="callStatusFilter" style="min-width:180px"><option value="">Barcha holatlar</option></select></div></div>
+          <div id="callsTable"></div>
+        </div>
+      </section>
+
+      <section id="newcall" class="section">
+        <div class="panel" style="max-width:900px"><h3>Yangi vizov yaratish</h3>
+          <div class="formgrid">
+            <div class="field"><label>Bemor F.I.Sh.</label><input id="patientName"></div>
+            <div class="field"><label>Yoshi</label><input id="patientAge" type="number" min="0" max="130"></div>
+            <div class="field"><label>Jinsi</label><select id="patientSex"><option value="">—</option><option>Erkak</option><option>Ayol</option></select></div>
+            <div class="field"><label>Telefon</label><input id="patientPhone"></div>
+            <div class="field"><label>Tuman / shahar</label><input id="district" placeholder="Buxoro shahar"></div>
+            <div class="field"><label>Ustuvorlik</label><select id="priority"><option value="1">1 — Kritik</option><option value="2">2 — Yuqori</option><option value="3" selected>3 — O‘rta</option><option value="4">4 — Past</option><option value="5">5 — Rejali</option></select></div>
+            <div class="field full"><label>Manzil</label><input id="patientAddress"></div>
+            <div class="field"><label>Latitude (ixtiyoriy)</label><input id="callLat" type="number" step="any"></div>
+            <div class="field"><label>Longitude (ixtiyoriy)</label><input id="callLon" type="number" step="any"></div>
+            <div class="field full"><label>Chaqiruv sababi / shikoyat</label><textarea id="complaint"></textarea></div>
+            <div class="full"><button id="createCallBtn" class="btn">Vizovni yaratish</button></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="map" class="section"><div class="panel"><div class="panel-head"><h3>Brigadalar GPS monitoringi</h3><span class="muted">Oxirgi yuborilgan koordinatalar</span></div><div id="mapCanvas" style="height:520px;border-radius:14px"></div></div></section>
+
+      <section id="dpm" class="section"><div class="panel"><h3>DPMga kelayotgan / topshirilgan bemorlar</h3><div id="dpmCalls"></div></div></section>
+
+      <section id="analytics" class="section">
+        <div class="panel-head"><h3>KPI / Analitika</h3><div style="display:flex;gap:8px"><button id="csvBtn" class="btn secondary small">CSV yuklash</button><select id="analyticsDays"><option value="1">1 kun</option><option value="7" selected>7 kun</option><option value="30">30 kun</option><option value="90">90 kun</option></select></div></div>
+        <div id="analyticsContent"></div>
+      </section>
+
+      <section id="admin" class="section">
+        <div class="grid2">
+          <div class="panel"><h3>Foydalanuvchilar</h3><div id="usersTable"></div></div>
+          <div class="panel"><h3>Yangi foydalanuvchi</h3>
+            <div class="field"><label>Login</label><input id="newUsername"></div>
+            <div class="field"><label>F.I.Sh.</label><input id="newFullName"></div>
+            <div class="field"><label>Parol</label><input id="newPassword" type="password"></div>
+            <div class="field"><label>Rol</label><select id="newRole"><option value="dispatcher">Dispetcher</option><option value="brigade">Brigada</option><option value="facility_operator">DPM operator</option><option value="management">Rahbariyat</option><option value="tv">TV</option><option value="super_admin">Super admin</option></select></div>
+            <div class="field"><label>Brigada (kerak bo‘lsa)</label><select id="newBrigade"></select></div>
+            <div class="field"><label>DPM (kerak bo‘lsa)</label><select id="newFacility"></select></div>
+            <button id="createUserBtn" class="btn">Foydalanuvchi yaratish</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<div id="modalRoot"></div><div id="toast" class="toast hidden"></div>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/app.js"></script>
+</body></html>

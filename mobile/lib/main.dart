@@ -1,0 +1,48 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
+import 'api.dart';
+import 'offline_queue.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Api.init();
+  runApp(const Emergency103App());
+}
+
+class Emergency103App extends StatelessWidget {
+  const Emergency103App({super.key});
+  @override Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner:false,
+    title:'103 Brigada',
+    theme:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:Colors.red),useMaterial3:true),
+    home:Api.token == null ? const LoginPage() : const HomePage(),
+  );
+}
+
+class LoginPage extends StatefulWidget { const LoginPage({super.key}); @override State<LoginPage> createState()=>_LoginPageState(); }
+class _LoginPageState extends State<LoginPage> {
+  final u=TextEditingController(text:'brigade01'),p=TextEditingController(text:'Brigade103!'),server=TextEditingController(text:Api.baseUrl);bool busy=false;String? error;
+  Future<void> go() async {setState(()=>busy=true);try{await Api.setBaseUrl(server.text.trim());final me=await Api.login(u.text.trim(),p.text);if(me['role']!='brigade')throw ApiException('Mobil ilova brigada roli uchun');if(!mounted)return;Navigator.of(context).pushReplacement(MaterialPageRoute(builder:(_)=>const HomePage()));}catch(e){setState(()=>error=e.toString());}finally{if(mounted)setState(()=>busy=false);}}
+  @override Widget build(BuildContext context)=>Scaffold(body:SafeArea(child:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(20),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:460),child:Card(child:Padding(padding:const EdgeInsets.all(20),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Text('103 Brigada',style:Theme.of(context).textTheme.headlineMedium),const SizedBox(height:16),TextField(controller:server,decoration:const InputDecoration(labelText:'Server API manzili',border:OutlineInputBorder())),const SizedBox(height:12),TextField(controller:u,decoration:const InputDecoration(labelText:'Login',border:OutlineInputBorder())),const SizedBox(height:12),TextField(controller:p,obscureText:true,decoration:const InputDecoration(labelText:'Parol',border:OutlineInputBorder())),if(error!=null)Padding(padding:const EdgeInsets.only(top:10),child:Text(error!,style:const TextStyle(color:Colors.red))),const SizedBox(height:14),FilledButton(onPressed:busy?null:go,child:Text(busy?'Kirilmoqda...':'Kirish'))]))))))));
+}
+
+class HomePage extends StatefulWidget { const HomePage({super.key}); @override State<HomePage> createState()=>_HomePageState(); }
+class _HomePageState extends State<HomePage> {
+  Map<String,dynamic>? me;List<dynamic> calls=[];List<dynamic> facilities=[];bool busy=true;String? error;Timer? gpsTimer;
+  @override void initState(){super.initState();load();}
+  @override void dispose(){gpsTimer?.cancel();super.dispose();}
+  Future<void> load() async {try{await OfflineQueue.sync();final user=await Api.me();final cs=await Api.calls();final fs=await Api.facilities();setState((){me=user;calls=cs.where((c)=>c['status']!='COMPLETED'&&c['status']!='CANCELLED').toList();facilities=fs;busy=false;error=null;});await startGps();}catch(e){setState((){busy=false;error=e.toString();});}}
+  Future<void> startGps() async {if(gpsTimer!=null||me?['brigade_id']==null)return;var permission=await Geolocator.checkPermission();if(permission==LocationPermission.denied)permission=await Geolocator.requestPermission();if(permission==LocationPermission.denied||permission==LocationPermission.deniedForever)return;gpsTimer=Timer.periodic(const Duration(seconds:15),(_)=>sendGps());await sendGps();}
+  Future<void> sendGps() async {try{final pos=await Geolocator.getCurrentPosition(locationSettings:const LocationSettings(accuracy:LocationAccuracy.high));final active=calls.isEmpty?null:calls.first['id'] as int?;await Api.location(me!['brigade_id'] as int,pos.latitude,pos.longitude,speedKmh:pos.speed<0?null:pos.speed*3.6,heading:pos.heading,accuracyM:pos.accuracy,callId:active);}catch(_){}}
+  Future<void> move(Map<String,dynamic> c,String status,{int? facilityId}) async {try{await Api.status(c['id'] as int,status,facilityId:facilityId);await load();}catch(e){await OfflineQueue.addStatus(c['id'] as int,status,facilityId:facilityId);if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Internet yo‘q: amal navbatga saqlandi')));}}
+  String label(String s)=>const {'ASSIGNED':'Brigada biriktirildi','EN_ROUTE':'Yo‘lga chiqildi','ARRIVED':'Bemor yonida','PATIENT_ACCEPTED':'Bemor qabul qilindi','TO_FACILITY':'DPMga ketmoqda','HANDED_OVER':'DPMga topshirildi','COMPLETED':'Yakunlandi'}[s]??s;
+  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:Text(me==null?'103 Brigada':'103 Brigada · ${me!['full_name']}'),actions:[IconButton(onPressed:load,icon:const Icon(Icons.refresh)),IconButton(onPressed:()async{await Api.logout();if(!mounted)return;Navigator.of(context).pushReplacement(MaterialPageRoute(builder:(_)=>const LoginPage()));},icon:const Icon(Icons.logout))]),body:busy?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Padding(padding:const EdgeInsets.all(20),child:Text(error!))):calls.isEmpty?const Center(child:Text('Faol vizov yo‘q')):RefreshIndicator(onRefresh:load,child:ListView.builder(padding:const EdgeInsets.all(12),itemCount:calls.length,itemBuilder:(context,i)=>CallCard(call:Map<String,dynamic>.from(calls[i]),facilities:facilities,onMove:move,onClinical:()=>openClinical(Map<String,dynamic>.from(calls[i]))))));
+  Future<void> openClinical(Map<String,dynamic> c) async {final diag=TextEditingController(text:c['preliminary_diagnosis']??'');final sys=TextEditingController(),dia=TextEditingController(),pulse=TextEditingController(),spo2=TextEditingController(),treat=TextEditingController();await showDialog(context:context,builder:(ctx)=>AlertDialog(title:Text('Klinik karta · ${c['call_no']}'),content:SingleChildScrollView(child:Column(children:[TextField(controller:diag,decoration:const InputDecoration(labelText:'Dastlabki tashxis')),TextField(controller:sys,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'AB sistolik')),TextField(controller:dia,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'AB diastolik')),TextField(controller:pulse,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Puls')),TextField(controller:spo2,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'SpO₂')),TextField(controller:treat,maxLines:3,decoration:const InputDecoration(labelText:'Ko‘rsatilgan yordam'))])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Bekor')),FilledButton(onPressed:()async{int? n(String v)=>int.tryParse(v);try{await Api.clinical(c['id'],{'preliminary_diagnosis':diag.text.isEmpty?null:diag.text,'systolic_bp':n(sys.text),'diastolic_bp':n(dia.text),'pulse':n(pulse.text),'spo2':n(spo2.text),'treatment':treat.text.isEmpty?null:treat.text});if(ctx.mounted)Navigator.pop(ctx);await load();}catch(e){if(ctx.mounted)ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content:Text('$e')));}},child:const Text('Saqlash'))]));}
+}
+
+typedef MoveCall=Future<void> Function(Map<String,dynamic>,String,{int? facilityId});
+class CallCard extends StatelessWidget {final Map<String,dynamic> call;final List<dynamic> facilities;final MoveCall onMove;final VoidCallback onClinical;const CallCard({super.key,required this.call,required this.facilities,required this.onMove,required this.onClinical});
+  @override Widget build(BuildContext context){final s=call['status'] as String;final next=const {'ASSIGNED':'EN_ROUTE','EN_ROUTE':'ARRIVED','ARRIVED':'PATIENT_ACCEPTED','TO_FACILITY':'HANDED_OVER','HANDED_OVER':'COMPLETED'}[s];String text=const {'EN_ROUTE':'YO‘LGA CHIQDIM','ARRIVED':'BEMORGA YETIB KELDIM','PATIENT_ACCEPTED':'BEMORNI QABUL QILDIM','HANDED_OVER':'DPMGA YETDIM','COMPLETED':'YAKUNLASH'}[next]??'KEYINGI';return Card(margin:const EdgeInsets.only(bottom:12),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Text('Vizov ${call['call_no']}',style:Theme.of(context).textTheme.titleLarge),const SizedBox(height:8),Text('Bemor: ${call['patient_name']}'),Text('Manzil: ${call['address']}'),Text('Sabab: ${call['complaint']??'—'}'),Text('Holat: $s'),if(call['preliminary_diagnosis']!=null)Text('Tashxis: ${call['preliminary_diagnosis']}'),const SizedBox(height:12),if(['ARRIVED','PATIENT_ACCEPTED','TO_FACILITY'].contains(s))OutlinedButton.icon(onPressed:onClinical,icon:const Icon(Icons.medical_information),label:const Text('KLINIK KARTA')),if(s=='PATIENT_ACCEPTED')FilledButton(onPressed:()=>chooseFacility(context),child:const Text('DPMGA OLIB KETISH'))else if(next!=null)FilledButton(onPressed:()=>onMove(call,next),child:Text(text))])));}
+  Future<void> chooseFacility(BuildContext context) async {int? selected;await showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setS)=>AlertDialog(title:const Text('DPM tanlang'),content:DropdownButtonFormField<int>(isExpanded:true,value:selected,items:facilities.map((f)=>DropdownMenuItem<int>(value:f['id'] as int,child:Text(f['short_name']??f['name']))).toList(),onChanged:(v)=>setS(()=>selected=v)),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Bekor')),FilledButton(onPressed:selected==null?null:()async{Navigator.pop(ctx);await onMove(call,'TO_FACILITY',facilityId:selected);},child:const Text('Boshlash'))])));}
+}
